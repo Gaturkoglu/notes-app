@@ -4,14 +4,15 @@ import { NoteCard } from './NoteCard';
 import { useStore } from '../../store/useStore';
 
 export const NoteList: React.FC = () => {
-  const { getFilteredNotes, openNewNote, selectedTypeId, types, searchQuery } = useStore();
+  const { getFilteredNotes, openNewNote, selectedTypeId, types, searchQuery, editorOpen } = useStore();
   const notes = getFilteredNotes();
 
   const selectedType = types.find((t) => t.id === selectedTypeId);
   const title = selectedType ? `${selectedType.icon} ${selectedType.name}` : 'All Notes';
 
+  // On mobile: hide the list when the editor is open so the editor takes full screen
   return (
-    <div className="flex flex-col h-full bg-white dark:bg-gray-950 border-r border-gray-200 dark:border-gray-800 w-full lg:w-72 xl:w-80 flex-shrink-0">
+    <div className={`flex flex-col h-full bg-white dark:bg-gray-950 border-r border-gray-200 dark:border-gray-800 w-full lg:w-72 xl:w-80 flex-shrink-0 ${editorOpen ? 'hidden lg:flex' : 'flex'}`}>
       {/* List header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-gray-200 dark:border-gray-800 flex-shrink-0">
         <h2 className="font-semibold text-gray-900 dark:text-white text-sm">{title}</h2>

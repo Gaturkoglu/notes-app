@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { Note, NoteType, FilterState, AppUser } from '../types';
 import { DEFAULT_TYPES } from '../config/categories';
+import { upsertNote, removeNote, saveTypes } from '../services/firebaseSync';
 
 interface StoreState {
   user: AppUser | null;
@@ -10,12 +11,15 @@ interface StoreState {
   toggleDark: () => void;
   sidebarOpen: boolean;
   toggleSidebar: () => void;
+
   types: NoteType[];
   selectedTypeId: string | null;
   setSelectedTypeId: (id: string | null) => void;
   addType: (type: NoteType) => void;
   updateType: (type: NoteType) => void;
   deleteType: (id: string) => void;
+  setTypes: (types: NoteType[]) => void;
+
   notes: Note[];
   selectedNoteId: string | null;
   setSelectedNoteId: (id: string | null) => void;
@@ -25,6 +29,8 @@ interface StoreState {
   addNote: (note: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => void;
   updateNote: (id: string, updates: Partial<Note>) => void;
   deleteNote: (id: string) => void;
+  setNotes: (notes: Note[]) => void;
+
   searchQuery: string;
   setSearchQuery: (q: string) => void;
   showFilters: boolean;
@@ -61,26 +67,48 @@ export const useStore = create<StoreState>()(
       sidebarOpen: true,
       toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
 
+      // ── Types / Categories ─────────────────────────────────────────────────
       types: DEFAULT_TYPES,
       selectedTypeId: null,
       setSelectedTypeId: (id) =>
         set({ selectedTypeId: id, filterState: { ...get().filterState, subcategoryId: undefined } }),
-      addType: (type) => set((s) => ({ types: [...s.types, type] })),
-      updateType: (type) =>
-        set((s) => ({ types: s.types.map((t) => (t.id === type.id ? type : t)) })),
-      deleteType: (id) =>
-        set((s) => ({
-          types: s.types.filter((t) => t.id !== id),
-          notes: s.notes.filter((n) => n.typeId !== id),
-          selectedTypeId: s.selectedTypeId === id ? null : s.selectedTypeId,
-        })),
 
+      setTypes: (types) => set({ types }),
+
+      addType: (type) => {
+        const next = [...get().types, type];
+        set({ types: next });
+        const uid = get().user?.uid;
+        if (uid) saveTypes(uid, next).catch(console.error);
+      },
+
+      updateType: (type) => {
+        const next = get().types.map((t) => (t.id === type.id ? type : t));
+        set({ types: next });
+        const uid = get().user?.uid;
+        if (uid) saveTypes(uid, next).catch(console.error);
+      },
+
+      deleteType: (id) => {
+        const next = get().types.filter((t) => t.id !== id);
+        set({
+          types: next,
+          notes: get().notes.filter((n) => n.typeId !== id),
+          selectedTypeId: get().selectedTypeId === id ? null : get().selectedTypeId,
+        });
+        const uid = get().user?.uid;
+        if (uid) saveTypes(uid, next).catch(console.error);
+      },
+
+      // ── Notes ──────────────────────────────────────────────────────────────
       notes: [],
       selectedNoteId: null,
       setSelectedNoteId: (id) => set({ selectedNoteId: id, editorOpen: true }),
       editorOpen: false,
       openNewNote: () => set({ selectedNoteId: null, editorOpen: true }),
       closeEditor: () => set({ editorOpen: false, selectedNoteId: null }),
+
+      setNotes: (notes) => set({ notes }),
 
       addNote: (noteData) => {
         const now = new Date().toISOString();
@@ -91,22 +119,35 @@ export const useStore = create<StoreState>()(
           updatedAt: now,
         };
         set((s) => ({ notes: [note, ...s.notes], selectedNoteId: note.id, editorOpen: true }));
+        const uid = get().user?.uid;
+        if (uid) upsertNote(uid, note).catch(console.error);
       },
 
-      updateNote: (id, updates) =>
+      updateNote: (id, updates) => {
+        const updatedAt = new Date().toISOString();
         set((s) => ({
           notes: s.notes.map((n) =>
-            n.id === id ? { ...n, ...updates, updatedAt: new Date().toISOString() } : n
+            n.id === id ? { ...n, ...updates, updatedAt } : n
           ),
-        })),
+        }));
+        const uid = get().user?.uid;
+        if (uid) {
+          const note = get().notes.find((n) => n.id === id);
+          if (note) upsertNote(uid, { ...note, ...updates, updatedAt }).catch(console.error);
+        }
+      },
 
-      deleteNote: (id) =>
+      deleteNote: (id) => {
         set((s) => ({
           notes: s.notes.filter((n) => n.id !== id),
           selectedNoteId: s.selectedNoteId === id ? null : s.selectedNoteId,
           editorOpen: s.selectedNoteId === id ? false : s.editorOpen,
-        })),
+        }));
+        const uid = get().user?.uid;
+        if (uid) removeNote(uid, id).catch(console.error);
+      },
 
+      // ── Search & Filters ───────────────────────────────────────────────────
       searchQuery: '',
       setSearchQuery: (searchQuery) => set({ searchQuery }),
 
@@ -160,10 +201,12 @@ export const useStore = create<StoreState>()(
     {
       name: 'notes-app-storage',
       partialize: (s) => ({
-        notes: s.notes,
-        types: s.types,
         isDark: s.isDark,
         sidebarOpen: s.sidebarOpen,
+        // notes & types come from Firestore when logged in,
+        // keep local copy only when not signed in
+        notes: s.user ? [] : s.notes,
+        types: s.types,
       }),
     }
   )

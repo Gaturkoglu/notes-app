@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { X, Trash2, Pin, PinOff, Save, Calendar } from 'lucide-react';
+import { X, Trash2, Pin, PinOff, Save, Calendar, ArrowLeft } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { format } from 'date-fns';
 
@@ -92,7 +92,15 @@ export const NoteEditor: React.FC = () => {
     <div className="flex-1 flex flex-col bg-white dark:bg-gray-950 overflow-hidden">
       {/* Editor Header */}
       <div className="flex items-center gap-2 px-4 py-2.5 border-b border-gray-200 dark:border-gray-800 flex-shrink-0">
-        <div className="flex items-center gap-2 flex-1 min-w-0">
+        {/* Back button — mobile only */}
+        <button
+          onClick={closeEditor}
+          className="lg:hidden p-2 -ml-1 rounded-lg text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors flex-shrink-0"
+          title="Back to notes"
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </button>
+        <div className="flex items-center gap-2 flex-1 min-w-0 overflow-x-auto">
           {/* Type selector */}
           <select
             value={typeId}
@@ -155,12 +163,6 @@ export const NoteEditor: React.FC = () => {
               <Trash2 className="w-4 h-4" />
             </button>
           )}
-          <button
-            onClick={closeEditor}
-            className="p-2 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-gray-800 transition-colors lg:hidden"
-          >
-            <X className="w-4 h-4" />
-          </button>
         </div>
       </div>
 

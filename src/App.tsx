@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useRef } from 'react';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { NoteList } from './components/notes/NoteList';
@@ -7,36 +7,35 @@ import { FilterBar } from './components/notes/FilterBar';
 import { LoginPage } from './components/auth/LoginPage';
 import { useStore } from './store/useStore';
 import { isFirebaseConfigured } from './config/firebase';
+import { subscribeToNotes, loadTypes } from './services/firebaseSync';
 import { AppUser } from './types';
 
 export default function App() {
-  const { isDark, setUser, user } = useStore();
+  const { isDark, setUser, user, setNotes, setTypes, editorOpen } = useStore();
   const [authChecked, setAuthChecked] = useState(false);
   const [skipAuth, setSkipAuth] = useState(false);
+  const unsubscribeRef = useRef<(() => void) | null>(null);
 
+  // Apply dark mode on first load
   useEffect(() => {
-    if (isDark) {
-      document.documentElement.classList.add('dark');
-    } else {
-      document.documentElement.classList.remove('dark');
-    }
+    if (isDark) document.documentElement.classList.add('dark');
+    else document.documentElement.classList.remove('dark');
   }, []);
 
+  // Firebase auth listener
   useEffect(() => {
     if (!isFirebaseConfigured) {
       setAuthChecked(true);
       return;
     }
 
-    let unsubscribe: () => void;
+    let unsubAuth: () => void;
     (async () => {
       const { auth } = await import('./config/firebase');
       const { onAuthStateChanged } = await import('firebase/auth');
-      if (!auth) {
-        setAuthChecked(true);
-        return;
-      }
-      unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      if (!auth) { setAuthChecked(true); return; }
+
+      unsubAuth = onAuthStateChanged(auth, (firebaseUser) => {
         if (firebaseUser) {
           const appUser: AppUser = {
             uid: firebaseUser.uid,
@@ -52,10 +51,33 @@ export default function App() {
       });
     })();
 
-    return () => unsubscribe?.();
+    return () => unsubAuth?.();
   }, []);
 
-  // Show loading
+  // Firestore real-time sync — starts when user logs in, stops on logout
+  useEffect(() => {
+    // Stop previous listener
+    if (unsubscribeRef.current) {
+      unsubscribeRef.current();
+      unsubscribeRef.current = null;
+    }
+
+    if (!user) return;
+
+    // Load categories from Firestore (one-time)
+    loadTypes(user.uid).then((types) => {
+      if (types && types.length > 0) setTypes(types);
+    }).catch(console.error);
+
+    // Subscribe to notes in real time
+    const unsub = subscribeToNotes(user.uid, (notes) => {
+      setNotes(notes);
+    });
+
+    unsubscribeRef.current = unsub;
+    return () => unsub();
+  }, [user?.uid]);
+
   if (!authChecked) {
     return (
       <div className="flex items-center justify-center h-screen bg-white dark:bg-gray-950">
@@ -64,7 +86,6 @@ export default function App() {
     );
   }
 
-  // Show login if Firebase is configured and user not logged in (and hasn't skipped)
   if (isFirebaseConfigured && !user && !skipAuth) {
     return <LoginPage onSkip={() => setSkipAuth(true)} />;
   }
@@ -74,7 +95,10 @@ export default function App() {
       <Header />
       <FilterBar />
       <div className="flex flex-1 overflow-hidden">
-        <Sidebar />
+        {/* Sidebar: hidden on mobile when editor is open */}
+        <div className={editorOpen ? 'hidden lg:flex' : 'flex'}>
+          <Sidebar />
+        </div>
         <NoteList />
         <NoteEditor />
       </div>

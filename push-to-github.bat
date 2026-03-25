@@ -3,12 +3,8 @@ cd /d "%~dp0"
 echo ================================
 echo  Pushing latest code to GitHub
 echo ================================
-echo.
 git add .
-git status
-echo.
-git commit -m "Add search, categories, subcategories, due dates, delete"
-echo.
+git commit -m "Fix mobile layout - full screen editor, back button, sync"
 git push origin main
 echo.
 echo ================================
