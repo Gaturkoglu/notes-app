@@ -1,3 +1,5 @@
+// Single source of truth — all types defined here
+
 export interface Subcategory {
   id: string;
   name: string;
@@ -18,9 +20,9 @@ export interface Note {
   body: string;
   typeId: string;
   subcategoryId?: string;
-  createdAt: string;
-  updatedAt: string;
-  dueDate?: string;
+  createdAt: string;   // ISO string
+  updatedAt: string;   // ISO string
+  dueDate?: string;    // ISO date string (YYYY-MM-DD), optional
   isPinned?: boolean;
 }
 

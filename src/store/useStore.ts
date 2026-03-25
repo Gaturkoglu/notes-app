@@ -36,6 +36,10 @@ interface StoreState {
 }
 
 const DEFAULT_FILTER: FilterState = {
+  typeId: undefined,
+  subcategoryId: undefined,
+  dateFrom: undefined,
+  dateTo: undefined,
   sortBy: 'updatedAt',
   sortOrder: 'desc',
 };
@@ -80,7 +84,12 @@ export const useStore = create<StoreState>()(
 
       addNote: (noteData) => {
         const now = new Date().toISOString();
-        const note: Note = { id: crypto.randomUUID(), ...noteData, createdAt: now, updatedAt: now };
+        const note: Note = {
+          id: crypto.randomUUID(),
+          ...noteData,
+          createdAt: now,
+          updatedAt: now,
+        };
         set((s) => ({ notes: [note, ...s.notes], selectedNoteId: note.id, editorOpen: true }));
       },
 
@@ -115,7 +124,8 @@ export const useStore = create<StoreState>()(
         if (filterState.typeId) result = result.filter((n) => n.typeId === filterState.typeId);
         if (filterState.subcategoryId)
           result = result.filter((n) => n.subcategoryId === filterState.subcategoryId);
-        if (filterState.dateFrom) result = result.filter((n) => n.createdAt >= filterState.dateFrom!);
+        if (filterState.dateFrom)
+          result = result.filter((n) => n.createdAt >= filterState.dateFrom!);
         if (filterState.dateTo)
           result = result.filter((n) => n.createdAt <= filterState.dateTo! + 'T23:59:59.999Z');
 
@@ -149,7 +159,12 @@ export const useStore = create<StoreState>()(
     }),
     {
       name: 'notes-app-storage',
-      partialize: (s) => ({ notes: s.notes, types: s.types, isDark: s.isDark, sidebarOpen: s.sidebarOpen }),
+      partialize: (s) => ({
+        notes: s.notes,
+        types: s.types,
+        isDark: s.isDark,
+        sidebarOpen: s.sidebarOpen,
+      }),
     }
   )
 );
