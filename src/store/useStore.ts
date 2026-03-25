@@ -3,246 +3,153 @@ import { persist } from 'zustand/middleware';
 import { Note, NoteType, FilterState, AppUser } from '../types';
 import { DEFAULT_TYPES } from '../config/categories';
 
-function generateId(): string {
-  return Date.now().toString(36) + Math.random().toString(36).slice(2);
-}
-
-interface AppState {
-  notes: Note[];
-  types: NoteType[];
+interface StoreState {
   user: AppUser | null;
-  selectedTypeId: string | null;
-  selectedSubcategoryId: string | null;
-  selectedNoteId: string | null;
-  isEditorOpen: boolean;
-  sidebarOpen: boolean;
-  isDark: boolean;
-  searchQuery: string;
-  showFilters: boolean;
-  filterState: FilterState;
-
   setUser: (user: AppUser | null) => void;
-  setNotes: (notes: Note[]) => void;
-  addNote: (data: Partial<Note>) => Note;
-  updateNote: (id: string, updates: Partial<Note>) => void;
-  deleteNote: (id: string) => void;
-  selectType: (typeId: string | null) => void;
-  selectSubcategory: (subcategoryId: string | null) => void;
-  selectNote: (noteId: string | null) => void;
+  isDark: boolean;
+  toggleDark: () => void;
+  sidebarOpen: boolean;
+  toggleSidebar: () => void;
+  types: NoteType[];
+  selectedTypeId: string | null;
+  setSelectedTypeId: (id: string | null) => void;
+  addType: (type: NoteType) => void;
+  updateType: (type: NoteType) => void;
+  deleteType: (id: string) => void;
+  notes: Note[];
+  selectedNoteId: string | null;
+  setSelectedNoteId: (id: string | null) => void;
+  editorOpen: boolean;
   openNewNote: () => void;
   closeEditor: () => void;
-  toggleSidebar: () => void;
-  setSidebarOpen: (open: boolean) => void;
-  toggleDark: () => void;
-  setSearchQuery: (query: string) => void;
-  setFilter: (updates: Partial<FilterState>) => void;
-  resetFilters: () => void;
+  addNote: (note: Omit<Note, 'id' | 'createdAt' | 'updatedAt'>) => void;
+  updateNote: (id: string, updates: Partial<Note>) => void;
+  deleteNote: (id: string) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  showFilters: boolean;
   toggleShowFilters: () => void;
-  addType: (type: Omit<NoteType, 'id'>) => void;
-  updateType: (id: string, updates: Partial<NoteType>) => void;
-  deleteType: (id: string) => void;
-  pinNote: (id: string) => void;
+  filterState: FilterState;
+  setFilterState: (f: Partial<FilterState>) => void;
+  clearFilters: () => void;
   getFilteredNotes: () => Note[];
 }
 
-const defaultFilter: FilterState = {
-  typeId: null,
-  subcategoryId: null,
-  dateFrom: '',
-  dateTo: '',
+const DEFAULT_FILTER: FilterState = {
   sortBy: 'updatedAt',
   sortOrder: 'desc',
 };
 
-export const useStore = create<AppState>()(
+export const useStore = create<StoreState>()(
   persist(
     (set, get) => ({
-      notes: [],
-      types: DEFAULT_TYPES,
       user: null,
-      selectedTypeId: null,
-      selectedSubcategoryId: null,
-      selectedNoteId: null,
-      isEditorOpen: false,
-      sidebarOpen: true,
-      isDark: false,
-      searchQuery: '',
-      showFilters: false,
-      filterState: defaultFilter,
-
       setUser: (user) => set({ user }),
-      setNotes: (notes) => set({ notes }),
 
-      addNote: (data) => {
-        const { selectedTypeId, selectedSubcategoryId, user } = get();
-        const note: Note = {
-          id: generateId(),
-          title: data.title ?? 'Untitled',
-          body: data.body ?? '',
-          typeId: data.typeId ?? selectedTypeId,
-          subcategoryId: data.subcategoryId ?? selectedSubcategoryId,
-          tags: data.tags ?? [],
-          isPinned: data.isPinned ?? false,
-          dueDate: data.dueDate ?? null,
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-          userId: user?.uid ?? 'local',
-          ...data,
-        };
-        set((state) => ({ notes: [note, ...state.notes], selectedNoteId: note.id, isEditorOpen: true }));
-        return note;
-      },
-
-      updateNote: (id, updates) => {
-        set((state) => ({
-          notes: state.notes.map((n) =>
-            n.id === id ? { ...n, ...updates, updatedAt: Date.now() } : n
-          ),
-        }));
-      },
-
-      deleteNote: (id) => {
-        set((state) => ({
-          notes: state.notes.filter((n) => n.id !== id),
-          selectedNoteId: state.selectedNoteId === id ? null : state.selectedNoteId,
-          isEditorOpen: state.selectedNoteId === id ? false : state.isEditorOpen,
-        }));
-      },
-
-      pinNote: (id) => {
-        set((state) => ({
-          notes: state.notes.map((n) =>
-            n.id === id ? { ...n, isPinned: !n.isPinned, updatedAt: Date.now() } : n
-          ),
-        }));
-      },
-
-      selectType: (typeId) =>
-        set({ selectedTypeId: typeId, selectedSubcategoryId: null, selectedNoteId: null, isEditorOpen: false }),
-
-      selectSubcategory: (subcategoryId) =>
-        set({ selectedSubcategoryId: subcategoryId, selectedNoteId: null, isEditorOpen: false }),
-
-      selectNote: (noteId) =>
-        set({ selectedNoteId: noteId, isEditorOpen: noteId !== null }),
-
-      openNewNote: () => {
-        const { addNote } = get();
-        addNote({ title: '', body: '' });
-      },
-
-      closeEditor: () => set({ isEditorOpen: false, selectedNoteId: null }),
-
-      toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-      setSidebarOpen: (open) => set({ sidebarOpen: open }),
-
+      isDark: false,
       toggleDark: () => {
-        set((state) => {
-          const newDark = !state.isDark;
-          if (newDark) {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-          return { isDark: newDark };
-        });
+        const next = !get().isDark;
+        if (next) document.documentElement.classList.add('dark');
+        else document.documentElement.classList.remove('dark');
+        set({ isDark: next });
       },
 
+      sidebarOpen: true,
+      toggleSidebar: () => set((s) => ({ sidebarOpen: !s.sidebarOpen })),
+
+      types: DEFAULT_TYPES,
+      selectedTypeId: null,
+      setSelectedTypeId: (id) =>
+        set({ selectedTypeId: id, filterState: { ...get().filterState, subcategoryId: undefined } }),
+      addType: (type) => set((s) => ({ types: [...s.types, type] })),
+      updateType: (type) =>
+        set((s) => ({ types: s.types.map((t) => (t.id === type.id ? type : t)) })),
+      deleteType: (id) =>
+        set((s) => ({
+          types: s.types.filter((t) => t.id !== id),
+          notes: s.notes.filter((n) => n.typeId !== id),
+          selectedTypeId: s.selectedTypeId === id ? null : s.selectedTypeId,
+        })),
+
+      notes: [],
+      selectedNoteId: null,
+      setSelectedNoteId: (id) => set({ selectedNoteId: id, editorOpen: true }),
+      editorOpen: false,
+      openNewNote: () => set({ selectedNoteId: null, editorOpen: true }),
+      closeEditor: () => set({ editorOpen: false, selectedNoteId: null }),
+
+      addNote: (noteData) => {
+        const now = new Date().toISOString();
+        const note: Note = { id: crypto.randomUUID(), ...noteData, createdAt: now, updatedAt: now };
+        set((s) => ({ notes: [note, ...s.notes], selectedNoteId: note.id, editorOpen: true }));
+      },
+
+      updateNote: (id, updates) =>
+        set((s) => ({
+          notes: s.notes.map((n) =>
+            n.id === id ? { ...n, ...updates, updatedAt: new Date().toISOString() } : n
+          ),
+        })),
+
+      deleteNote: (id) =>
+        set((s) => ({
+          notes: s.notes.filter((n) => n.id !== id),
+          selectedNoteId: s.selectedNoteId === id ? null : s.selectedNoteId,
+          editorOpen: s.selectedNoteId === id ? false : s.editorOpen,
+        })),
+
+      searchQuery: '',
       setSearchQuery: (searchQuery) => set({ searchQuery }),
 
-      setFilter: (updates) =>
-        set((state) => ({ filterState: { ...state.filterState, ...updates } })),
-
-      resetFilters: () => set({ filterState: defaultFilter, searchQuery: '' }),
-
-      toggleShowFilters: () => set((state) => ({ showFilters: !state.showFilters })),
-
-      addType: (typeData) => {
-        const type: NoteType = { ...typeData, id: generateId() };
-        set((state) => ({ types: [...state.types, type] }));
-      },
-
-      updateType: (id, updates) => {
-        set((state) => ({
-          types: state.types.map((t) => (t.id === id ? { ...t, ...updates } : t)),
-        }));
-      },
-
-      deleteType: (id) => {
-        set((state) => ({ types: state.types.filter((t) => t.id !== id) }));
-      },
+      showFilters: false,
+      toggleShowFilters: () => set((s) => ({ showFilters: !s.showFilters })),
+      filterState: DEFAULT_FILTER,
+      setFilterState: (f) => set((s) => ({ filterState: { ...s.filterState, ...f } })),
+      clearFilters: () => set({ filterState: DEFAULT_FILTER, searchQuery: '', selectedTypeId: null }),
 
       getFilteredNotes: () => {
-        const { notes, searchQuery, filterState, selectedTypeId, selectedSubcategoryId } = get();
-        let filtered = [...notes];
+        const { notes, searchQuery, selectedTypeId, filterState } = get();
+        let result = [...notes];
 
-        // Search
+        if (selectedTypeId) result = result.filter((n) => n.typeId === selectedTypeId);
+        if (filterState.typeId) result = result.filter((n) => n.typeId === filterState.typeId);
+        if (filterState.subcategoryId)
+          result = result.filter((n) => n.subcategoryId === filterState.subcategoryId);
+        if (filterState.dateFrom) result = result.filter((n) => n.createdAt >= filterState.dateFrom!);
+        if (filterState.dateTo)
+          result = result.filter((n) => n.createdAt <= filterState.dateTo! + 'T23:59:59.999Z');
+
         if (searchQuery.trim()) {
           const q = searchQuery.toLowerCase();
-          filtered = filtered.filter(
+          result = result.filter(
             (n) => n.title.toLowerCase().includes(q) || n.body.toLowerCase().includes(q)
           );
         }
 
-        // Type filter (sidebar selection takes priority)
-        const activeTypeId = selectedTypeId ?? filterState.typeId;
-        if (activeTypeId) {
-          filtered = filtered.filter((n) => n.typeId === activeTypeId);
-        }
-
-        // Subcategory filter
-        const activeSubId = selectedSubcategoryId ?? filterState.subcategoryId;
-        if (activeSubId) {
-          filtered = filtered.filter((n) => n.subcategoryId === activeSubId);
-        }
-
-        // Date range
-        if (filterState.dateFrom) {
-          const from = new Date(filterState.dateFrom).getTime();
-          filtered = filtered.filter((n) => n.createdAt >= from);
-        }
-        if (filterState.dateTo) {
-          const to = new Date(filterState.dateTo).getTime() + 86400000;
-          filtered = filtered.filter((n) => n.createdAt <= to);
-        }
-
-        // Sort: pinned first, then by sort criteria
-        const { sortBy, sortOrder } = filterState;
-        filtered.sort((a, b) => {
-          if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
-          if (sortBy === 'title') {
-            return sortOrder === 'asc'
-              ? a.title.localeCompare(b.title)
-              : b.title.localeCompare(a.title);
+        result.sort((a, b) => {
+          if (filterState.sortBy === 'dueDate') {
+            if (!a.dueDate && !b.dueDate) return 0;
+            if (!a.dueDate) return 1;
+            if (!b.dueDate) return -1;
+            const cmp = a.dueDate < b.dueDate ? -1 : a.dueDate > b.dueDate ? 1 : 0;
+            return filterState.sortOrder === 'asc' ? cmp : -cmp;
           }
-          if (sortBy === 'dueDate') {
-            // Notes without a due date always go to the bottom
-            if (a.dueDate == null && b.dueDate == null) return 0;
-            if (a.dueDate == null) return 1;
-            if (b.dueDate == null) return -1;
-            return sortOrder === 'asc' ? a.dueDate - b.dueDate : b.dueDate - a.dueDate;
+          if (filterState.sortBy === 'title') {
+            const cmp = a.title.toLowerCase() < b.title.toLowerCase() ? -1 : 1;
+            return filterState.sortOrder === 'asc' ? cmp : -cmp;
           }
-          const aVal = a[sortBy];
-          const bVal = b[sortBy];
-          return sortOrder === 'asc' ? aVal - bVal : bVal - aVal;
+          const aVal = filterState.sortBy === 'createdAt' ? a.createdAt : a.updatedAt;
+          const bVal = filterState.sortBy === 'createdAt' ? b.createdAt : b.updatedAt;
+          const cmp = aVal < bVal ? -1 : aVal > bVal ? 1 : 0;
+          return filterState.sortOrder === 'asc' ? cmp : -cmp;
         });
 
-        return filtered;
+        return result;
       },
     }),
     {
       name: 'notes-app-storage',
-      partialize: (state) => ({
-        notes: state.notes,
-        types: state.types,
-        isDark: state.isDark,
-        filterState: state.filterState,
-      }),
-      onRehydrateStorage: () => (state) => {
-        if (state?.isDark) {
-          document.documentElement.classList.add('dark');
-        }
-      },
+      partialize: (s) => ({ notes: s.notes, types: s.types, isDark: s.isDark, sidebarOpen: s.sidebarOpen }),
     }
   )
 );
