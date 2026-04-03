@@ -7,6 +7,8 @@ import { upsertNote, removeNote, saveTypes } from '../services/firebaseSync';
 interface StoreState {
   user: AppUser | null;
   setUser: (user: AppUser | null) => void;
+  skipAuth: boolean;
+  setSkipAuth: (v: boolean) => void;
   isDark: boolean;
   toggleDark: () => void;
   sidebarOpen: boolean;
@@ -55,6 +57,8 @@ export const useStore = create<StoreState>()(
     (set, get) => ({
       user: null,
       setUser: (user) => set({ user }),
+      skipAuth: false,
+      setSkipAuth: (v) => set({ skipAuth: v }),
 
       isDark: false,
       toggleDark: () => {
@@ -203,9 +207,9 @@ export const useStore = create<StoreState>()(
       partialize: (s) => ({
         isDark: s.isDark,
         sidebarOpen: s.sidebarOpen,
-        // notes & types come from Firestore when logged in,
-        // keep local copy only when not signed in
-        notes: s.user ? [] : s.notes,
+        skipAuth: s.skipAuth,
+        // Keep notes locally as a cache regardless of login state
+        notes: s.notes,
         types: s.types,
       }),
     }

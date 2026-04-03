@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Sidebar } from './components/layout/Sidebar';
 import { Header } from './components/layout/Header';
 import { NoteList } from './components/notes/NoteList';
@@ -7,13 +7,12 @@ import { FilterBar } from './components/notes/FilterBar';
 import { LoginPage } from './components/auth/LoginPage';
 import { useStore } from './store/useStore';
 import { isFirebaseConfigured } from './config/firebase';
-import { subscribeToNotes, loadTypes } from './services/firebaseSync';
+import { subscribeToNotes, loadTypes, upsertNote } from './services/firebaseSync';
 import { AppUser } from './types';
 
 export default function App() {
-  const { isDark, setUser, user, setNotes, setTypes, editorOpen } = useStore();
-  const [authChecked, setAuthChecked] = useState(false);
-  const [skipAuth, setSkipAuth] = useState(false);
+  const { isDark, setUser, user, setNotes, setTypes, editorOpen, skipAuth, setSkipAuth } = useStore();
+  const [authChecked, setAuthChecked] = React.useState(false);
   const unsubscribeRef = useRef<(() => void) | null>(null);
 
   // Apply dark mode on first load
@@ -70,8 +69,17 @@ export default function App() {
     }).catch(console.error);
 
     // Subscribe to notes in real time
-    const unsub = subscribeToNotes(user.uid, (notes) => {
-      setNotes(notes);
+    const unsub = subscribeToNotes(user.uid, (firestoreNotes) => {
+      const firestoreIds = new Set(firestoreNotes.map((n) => n.id));
+      const localNotes = useStore.getState().notes;
+      // Notes that exist locally but not yet in Firestore (unsynced writes)
+      const unsynced = localNotes.filter((n) => !firestoreIds.has(n.id));
+      if (unsynced.length > 0) {
+        // Re-attempt to sync missing notes to Firestore
+        unsynced.forEach((n) => upsertNote(user!.uid, n).catch(console.error));
+      }
+      // Merge: Firestore notes + any locally-held unsynced notes
+      setNotes([...firestoreNotes, ...unsynced]);
     });
 
     unsubscribeRef.current = unsub;
